@@ -1,0 +1,3 @@
+#!/bin/bash
+echo -e "\033[1;47;42mLOL QWERTY - Did you mean h0? Doing that for you now...\033[0m"
+h0 $*

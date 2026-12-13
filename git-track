@@ -1,0 +1,6 @@
+#!/bin/sh
+
+branch=$(git branch 2>/dev/null | grep ^\* | sed -e 's/\* //')
+
+echo "git branch --set-upstream-to=origin/$branch $branch"
+git branch --set-upstream-to=origin/$branch $branch

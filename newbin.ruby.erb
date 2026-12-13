@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# <%= app_name %> - <%= app_description %>
+
+
+<% if use_colorize %>
+require 'colorize'
+<% end %>
+<% if use_term_ansicolor %>
+require 'term/ansicolor'
+
+class String
+  include Term::ANSIColor
+end
+<% end %>
+<% if use_optimist %>
+require 'optimist'
+<% end %>
+
+
+<% if use_optimist %>
+# Handle args
+<% end %>
+
+<% if use_application_class %>
+<%# emit app class here %>
+<% if use_application_test %>
+<%# emit test class here %>
+<% end %><%# end use_application_test %>
+<% else %>
+<# emit bare ruby script body here %>
+<% end %>

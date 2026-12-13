@@ -1,0 +1,111 @@
+#!/usr/bin/env ruby
+# tabfer <song> - show a sheet of music/tablature.
+#
+# TL;dr looks in ~/Documents/refdox/tabs/ for <song>.txt and prints it. Boom.
+#
+# To make this work you'll need my tablature files, which are in my refdox repo,
+# also available on github. Refdox should be cloned in your Documents
+# folder. Note: my tablature files are just text files, this is just a glorified
+# cat program.
+#
+# So if this is just a cat program, why write it? Easy: so I don't have to
+# remember WHERE I put the tablature files! I don't want to type "cat
+# ~/Documents/refdox/tabs/stairway.txt" when I can just write "tabfer stairway"
+# and boom, play some music.  you'll also need my refdox repo. Clone it in your
+# Documents folder.
+#
+# One additional note: the first version of this program was called "stairway"
+# and only did that one file, so it was okay for it to know that it should only
+# display lines 31 to 64. To expand to multiple files, I thought at first that I
+# would add some kind of ~start~/~end~ notation to the tablature, but I found
+# that made the rest of the file ugly, so instead I'm just going to go ahead and
+# let this program know about the important line numbers for any given song.
+#
+# TODO: KLUDGY HACK! Had to put stairway.txt into the tabs folder, even though
+# it's not a tabs song and in fact it's a uke tab, not even a guitar. I started
+# to add UKE_FOLDER and logic to know if a tab was for guitar or uke but it got
+# messy fast. We've probably reached the point where this should be an
+# Application class instead of a bare ruby script. For now, live with
+# stairway.txt hiding in the tabs folder--like I said when I started, I don't
+# want to have to remember where I put them. For now, this means "hiding the
+# crimes" as well as "covering up details", but eh, sounds like a problem for
+# Future Me.
+
+TAB_FOLDER = File.expand_path(File.join(File.dirname(__FILE__), "tabs"))
+song = ARGV[0]
+
+# Be helpful, even if things aren't set up right
+if song.nil? || song == "--help"
+  ESC = 27.chr
+  ON = "#{ESC}[1;33m"
+  OFF = "#{ESC}[0m"
+  puts "tabfer (<song>|--list|--help)"
+  puts "Songs are .txt files (omit the extension) in #{ON}#{TAB_FOLDER}#{OFF}"
+  puts "<song> can be an exact name (minus the .txt) or a fuzzy string, e.g. tabfer codacap -> #{ON}co#{OFF}ffin-#{ON}da#{OFF}nce-#{ON}ca#{OFF}po.txt"
+  exit 0 unless song.nil? # if song.nil? assume --list
+end
+
+# ensure tab folder exists
+if !File.directory?(TAB_FOLDER)
+  puts "Cannot find tablature folder '#{TAB_FOLDER}' -- did you clone the refdox repo into Documents?"
+  exit 1
+end
+
+# if "song" is "--list" or "--help", be helpful
+if song.nil? || song == "list" || song == "--list"
+  puts "I know these songs:"
+  Dir.glob(TAB_FOLDER + "/*").sort.each do |file|
+    puts "  " + File.basename(file, ".txt")
+  end
+  exit 0
+end
+
+# Find best matching filename. Basically if argv[0] isn't the name of a file,
+# expand it to a fuzzy match, and if exactly one file matches, use that.
+def find_best_file(song)
+  filename = File.join(TAB_FOLDER, "#{song}.txt")
+  if !File.exist? filename
+    filename_regex = Regexp.new(song.split(//).join('.*'))
+    matching_files = Dir.glob(TAB_FOLDER + "/*").sort.find_all { |file| File.basename(file, '.txt') =~ filename_regex }
+
+    if matching_files.size == 0
+      puts "Pattern '#{song}' does not match any filenames, sorry. Try tabfer --list to see songs I know"
+      exit 1
+    elsif matching_files.size == 1
+      filename = matching_files.first
+      puts "Pattern '#{song}' matches filename #{filename}"
+    else
+      puts "Multiple files match pattern '#{song}':"
+      filename = `(cd ~/bin/tabs/ && ls | selecta -s #{song})`.strip
+      filename = File.expand_path("~/bin/tabs/#{filename}")
+    end
+  end
+  filename
+end
+
+
+filename = find_best_file(song)
+
+# Some tab files have extra notes available
+magic_numbers = {
+  "stairway" => (31..64),
+  "andantino" => (35..55),
+}
+
+range = magic_numbers[File.basename(filename, '.txt')]
+
+if File.exist? filename
+  line_number = 0
+
+  puts
+  IO.readlines(filename).each do |line|
+    line_number += 1
+    if range
+      next unless range.cover? line_number
+    end
+    puts line.rstrip
+  end
+  puts
+else
+  puts "Cannot open file '#{filename}'."
+end

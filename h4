@@ -1,0 +1,4 @@
+#!/bin/sh
+echo 4 > ~/.hue_recent
+echo huerelax
+huerelax

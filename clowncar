@@ -1,0 +1,5 @@
+#!/bin/bash
+echo 'Kicking off something flaky. Cue the music!'
+(sleep 4 && yakety) &
+$*
+killall afplay

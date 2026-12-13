@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+# dsquery - Run sql query. Basically a CLI console until I can get DataGrip
+# licensed and running again. (At least, that's the theory. In practice, this
+# thing lives where I do and it is AWESOME. Keeping this around because CLI
+# makes me swoon. <3 <3 <3)
+#
+# TODO: SERIOUSLY. Move this to an implementation script, then rewrite dsquery
+# as a ruby script with optimist.
+import argparse
+import os
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime
+from dataservices import db
+
+def query_should_be_bare(query):
+    """returns True if the query would be better-looking with --bare"""
+    return query.lower().startswith("select count(*) from") \
+        or query.lower().startswith("truncate ") \
+        or query.lower().startswith("drop table ") \
+        or query.lower().startswith("insert ") \
+        or query.lower().startswith("delete ") \
+        or query.lower().startswith("create ")
+
+
+def database():
+    # 2023-05-05: wtf, this doesn't work. db_file is supposed to be a path to a
+    # db but this cannot open the db. If we cd to the folder and then open the
+    # filename with no path, it DOES work.
+    db_file = "/root/data_services_package/dataservices/haxx/dsquery-log.db"
+    return sqlite3.connect(db_file).cursor()
+
+
+def ensure_table_exists():
+    return
+    create_sql = """
+CREATE TABLE IF NOT EXISTS queries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    , created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    , query TEXT
+);
+"""
+    database().execute(create_sql)
+
+
+def log_query(query):
+    return
+    ensure_table_exists()
+    query = query.replace("'", "''")
+
+    insert_sql = f"INSERT INTO queries (query, created_at) VALUES ('{query}', CURRENT_TIMESTAMP);"
+    print(f"insert_sql: {insert_sql}")
+    # print(f"len(query): {len(query)}")
+    result = database().execute(insert_sql)
+    print(f"Query ran. Results:")
+    print(result)
+    print(dir(result))
+    for row in result:
+        print(row)
+
+
+def run(query, **attrs):
+    warehouse = attrs.get('warehouse') or 'snowflake'
+
+    dbo = attrs['dbo']
+    conn = attrs['conn']
+
+    log_query(query)
+    try:
+        if attrs.get('bare') is True:
+            results = dbo.query(query)
+            for row in results:
+                for value in row:
+                    print(value)
+        else:
+            results = dbo.query(query, return_type='dataframe')
+            with open("/root/data_services/etl/warehouse/_dsquery-last-results.csv", "w") as outfile:
+                outfile.write(results.to_csv(index=False))
+            timestamp = datetime.now().strftime('%F.%T')
+
+            if attrs.get('log', False):
+                with open(f"/root/data_services/etl/warehouse/snapshots/dsquery-query.{timestamp}.{warehouse}.sql", "w") as outfile:
+                    outfile.write(query)
+                    outfile.write("\n")
+                with open(f"/root/data_services/etl/warehouse/snapshots/dsquery-results.{timestamp}.{warehouse}.csv", "w") as outfile:
+                    outfile.write(results.to_csv(index=False))
+            print(results.to_csv(index=False), end="")
+
+    finally:
+        dbo.commit()
+
+
+def main():
+    parser = argparse.ArgumentParser(description='CLI query executor for snowflake')
+    parser.add_argument('-f', '--file', help='Get SQL query from file', required=False)
+    parser.add_argument('-q', '--query', help='SQL query', required=False)
+    parser.add_argument('-w', '--warehouse', help='Warehouse (default: snowflake)', required=False)
+    parser.add_argument('-c', '--csv', help='Show results as CSV', action='store_true', required=False, default=True)
+    parser.add_argument('-b', '--bare', help='Show results as bare data (e.g. to pipe 1 json column to jq)', action='store_true', required=False)
+    parser.add_argument('-L', '--nolog', help='Do not log to _dsquery-last_results.csv', action='store_true', required=False)
+    parser.add_argument('-v', '--verbose', help='Show extra logging info (like printing warehouse to stderr)', action='store_true', required=False)
+
+    args, remaining_args = parser.parse_known_args()
+    query = ""
+
+    if args.query is not None:
+        query = args.query
+    elif args.file is not None:
+        with open(args.file, "r") as infile:
+            query = infile.read()
+    else:
+        # No --query? I probably forgot it and just jammed this onto the end, which feels natural
+        # `dsquery "SELECT 42"` seems like a reasonable DWIM
+        query = sys.argv[-1]
+
+    if not args.bare and query_should_be_bare(query):
+        args.bare = True
+
+    try:
+        warehouse = args.warehouse or 'snowflake'
+        if args.verbose:
+            print(f"Warehouse: {warehouse}", file=sys.stderr)
+        dbo = db.DB(warehouse)
+        conn = dbo.connect(warehouse)
+
+        run(query, dbo=dbo, conn=conn, csv=args.csv, warehouse=args.warehouse, bare=args.bare, log=not args.nolog)
+
+    finally:
+        dbo.close()
+
+
+if __name__ == "__main__":
+    main()

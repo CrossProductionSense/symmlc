@@ -1,0 +1,4 @@
+#!/bin/sh
+echo 6 > ~/.hue_recent
+echo huerelaxdark
+huerelaxdark

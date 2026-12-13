@@ -1,0 +1,108 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+# git-rebasable - return true unless I have flagged the branch as merge-only in
+# slorks
+#
+# IT JUST CHECKS MY FLAG. IT DOES NOT TRY TO CALCULATE IF A REBASE IS CONFLICTED.
+# (The flag is in ~/bin/db/git-settings.db. SELECT branch, rebasable FROM slorks)
+#
+# Example:
+# git rebasable && git rebase -i master || git merge master
+#
+# TODO: --set option so I don't have to do it in the sqlite cli? :-P
+require "colorize"
+require "extralite"
+require "optimist"
+$:.unshift(File.expand_path("~/bin/lib"))
+require "dbrady_cli"
+String.disable_colorization = true unless $stdout.tty?
+
+class Application
+  include DbradyCli
+
+  opt_flag :set
+
+  DATABASE_PATH = File.expand_path('~/bin/db/git-settings.db')
+
+  def db
+    @db ||= Extralite::Database.new(DATABASE_PATH)
+  end
+
+  def run
+    @opts = Optimist.options do
+      banner <<BANNER
+git-rebasable - return true unless I have flagged the branch as merge-only in
+slorks
+
+IT JUST CHECKS MY FLAG. IT DOES NOT TRY TO CALCULATE IF A REBASE IS CONFLICTED.
+(The flag is in ~/bin/db/git-settings.db. SELECT rebasable FROM slorks)
+
+Example:
+  git rebasable
+  git rebasable <branch>
+  git rebasable && git rebase -i master || git merge master
+
+Options:
+BANNER
+      opt :debug, "Print extra debug info", short: :d, default: false
+      opt :pretend, "Print commands but do not run them", short: :p, default: false
+      opt :quiet, "Run with minimal output", short: :q, default: false
+      opt :set, "Set the flag (cannot be unset automatically)", short: :s, default: false
+      opt :verbose, "Run with verbose output (overrides --quiet)", short: :v, default: false
+    end
+    opts[:quiet] = !opts[:verbose] if opts[:verbose_given]
+    if debug?
+      puts opts.sort.to_h.inspect
+      puts "opt_flags: (#{opt_flags.size})"
+      opt_flags.each do |flag|
+        flag_method = "#{flag}?"
+        puts "#{flag}: #{public_send(flag_method).inspect}"
+      end
+      puts "opt_readers: (#{opt_readers.size})"
+      opt_readers.each do |reader|
+        puts "#{reader}: #{public_send(reader).inspect}"
+      end
+    end
+
+    run!
+  end
+
+  # APP CODE GOES HERE
+  def run!
+    branch = ARGV.first ? ARGV.first : git_current_branch
+
+    # TODO: confirm repo, check to make sure only one slork is found, promote to new-ruby template?
+
+    # Query the database for the rebasable status
+    values = query("SELECT board, ticket, rebasable FROM slorks WHERE branch = '#{branch}' AND deleted_at IS NULL")
+    rebasable = if values.size == 1
+                  values.first[:rebasable]
+                elsif values.size.zero?
+                  1 # default to true, it IS rebasable
+                else
+                  puts "Expected to find at most 1 record, but got #{values.size}:"
+                  values.each do |value|
+                    puts "#{value[:board]}-#{value[:ticket]}: #{value[:title]}: #{value[:rebasable]}"
+                  end
+                  exit
+                end
+    puts "rebasable: #{rebasable.inspect}" if debug?
+
+    if set?
+      query("UPDATE slorks SET rebasable=0 WHERE branch= '#{branch}'")
+    end
+
+    exit rebasable.zero? ? 1 : 0
+  end
+
+  def query(sql)
+    puts sql.cyan if debug?
+    db.query_hash(sql)
+  end
+
+end
+
+
+if __FILE__ == $0
+  Application.new.run
+end

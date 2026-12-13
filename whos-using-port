@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# on Catalina:
+echo -e "\033[36msudo lsof -i -P | grep LISTEN | grep $1\033[0m"
+sudo lsof -i -P | grep LISTEN | grep $1
+
+# For a linux hopework, see:
+# what-port-are-you-on $@

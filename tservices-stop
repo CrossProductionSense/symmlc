@@ -1,0 +1,2 @@
+#!/bin/bash
+echo 'mux stop services' && mux stop services

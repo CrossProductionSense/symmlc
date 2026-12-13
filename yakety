@@ -1,0 +1,3 @@
+#!/bin/sh
+here=`dirname $0`
+afplay $here/benny-hill-theme-quiet.mp3

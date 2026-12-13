@@ -1,0 +1,26 @@
+#!/bin/bash
+
+if [ `uname -s` == 'Darwin' ]; then
+    # OSX - GOK which folder homebrew is stuffing databases this week :-/
+    # pg_ctl -D /usr/local/homebrew/var/postgres stop -s -m fast
+    # echo pg_ctl -D /usr/local/var/postgres stop -s -m fast
+    # pg_ctl -D /usr/local/var/postgres stop -s -m fast
+    # if [ `hostname` == 'MAC0825PRO.local' ]; then
+    #     MESSAGE="I see you're on your Acima machine. That's not gonna work. CMD-Space <postgres> to launch the PostgreSQL server instead."
+    #     echo -e '\033[1;37;41mAcima laptop detected! You installed postgres with the .dmg app instead of homebrew. YOU MONSTER. Use CMD-<SPC> postgres <RET> to launch the PostgreSQL app\033[0m'
+    #     if [ -e ~/Documents/acima_postgres_config.txt ]; then
+    #         echo "cat ~/Documents/acima_postgres_config.txt for more settings"
+    #     fi
+    # fi
+
+    if [ `hostname` == 'Mac1205Pro.local' ]; then
+        # echo "You started postrgres Once And For All with `brew services start postgresql@13`. It should be running already. (If it ain't, you need to debug something. Or maybe restart? Idk. :shrug:)"
+        echo "You started postrgres Once And For All by downloading PostGres.app from the app store. It should probably be left running, but if you really do want to stop it, look at your menu bar."
+    fi
+
+
+else
+    # linux - current as of Ubuntu 16.04 LTS
+    echo pg_ctl -D /usr/local/var/postgres stop -s -m fast
+    pg_ctl -D /usr/local/var/postgres stop -s -m fast
+fi

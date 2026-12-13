@@ -1,0 +1,27 @@
+#!/bin/bash
+
+if which docker; then
+    if which docker-compose; then
+        echo docker-compose stop
+        docker-compose stop
+    else
+        echo 'docker-compose is not installed; not stopping'
+    fi
+
+    # List running containers, skip the header row with tail +2, and emit the
+    # last word with awk $NF, which is the container name
+    docker ps | tail -n +2 | awk '{ print $NF }' | while read container; do
+        echo docker stop $container
+        docker stop $container
+        echo stopped $container.
+    done
+
+    if which docker-sync; then
+        echo docker-sync stop
+        docker-sync stop
+    else
+        echo 'docker-sync is not installed; not stopping'
+    fi
+else
+    echo 'docker is not installed; bro do you even dock?'
+fi

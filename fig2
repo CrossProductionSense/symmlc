@@ -1,0 +1,5 @@
+#!/bin/bash
+# This wraps the figlet binary available from the internets.
+# OS X: brew install figlet
+font=$1; shift
+figlet -d ~/bin/figlet-fonts/ -w 239 -f$font $*

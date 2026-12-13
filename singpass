@@ -1,0 +1,3 @@
+#!/bin/sh
+echo 'Your specs are all passing! (happy scatting noises)'
+say -v "Good News" "Your specs are all passing dah dada dee dah doo" &

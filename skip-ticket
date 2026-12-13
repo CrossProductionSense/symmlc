@@ -1,0 +1,37 @@
+#!/usr/bin/env ruby
+# skip-ticket <id> [reason] - Add a new ticket to skip in jira.py
+require 'json'
+
+if ARGV.empty? || ARGV.include?("--help") || ARGV.include?("-h")
+  puts "skip-ticket <jira_id> [reason message here]"
+  puts "E.g. skip-ticket 1695 Ignore script but need to manually import its table"
+  exit 0
+end
+
+id, *comment = ARGV
+
+id = id.to_i
+comment = comment * ' '
+
+puts "id:      #{id}"
+puts "comment: #{comment}"
+
+FILENAME = File.expand_path("~/jira-bad-tickets.json")
+
+tickets = JSON.parse(File.read(FILENAME))
+
+new_ticket = { "id": id, "comment": comment }
+
+puts tickets
+
+# if ticket already exists, update the comment.
+if tickets["tickets"].map {|ticket| ticket["id"] }.include?(id)
+  index = tickets["tickets"].index {|ticket| ticket["id"] == id }
+  tickets["tickets"][index] = new_ticket
+else
+  tickets["tickets"] << new_ticket
+end
+
+File.open(FILENAME, "w") do |file|
+  file.puts JSON.pretty_generate(tickets)
+end

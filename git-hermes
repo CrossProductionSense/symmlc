@@ -1,0 +1,12 @@
+#!/usr/bin/env ruby
+# git-hermes - check out hermes branch for this repo
+puts "This script is deprecated."
+exit 1
+
+require "colorize"
+
+hermes_branch = 'hermes/Concora2bFeatureCopy'
+
+cmd = "git checkout #{hermes_branch}"
+puts cmd.cyan
+system cmd

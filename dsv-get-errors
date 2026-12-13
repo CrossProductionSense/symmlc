@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+#
+# dsv-get-errors - Look up migration errors in other table
+#
+# Table is required. All other arguments are optional.
+#
+# dsv-get-full-errors --help for options
+
+import argparse
+import os
+import sys
+from dataservices import db
+
+def safelen(value):
+    length = 0
+    try:
+        length = len(value)
+    except TypeError:
+        length = len(f"{value}")
+    return length
+
+def build_format(results, headers):
+    """Find length of longest item in each field, and return a sprintf format field"""
+    longests = [len(h) for h in headers]
+
+    for row in results:
+        for index, item in enumerate(row):
+            longests[index] = max(longests[index], safelen(item))
+
+    return '| ' + ' | '.join(["%{l}s".format(l=l) for l in longests]) + " |"
+
+
+def main(args):
+    try:
+        if args.debug:
+            print(f"args: {args}")
+
+        dbo = db.DB(args.warehouse)
+        conn = dbo.connect(args.warehouse)
+
+        columns = []
+        clauses = [f'row_num <= {args.rows}', 'snow_value IS NOT NULL', 'redshift_value IS NOT NULL']
+
+        if args.id is not None:
+            columns.append(args.id)
+
+            if args.ids is not None:
+                clauses.append(f"{args.id} IN ({args.ids})")
+
+        if args.errors is not None:
+            errors = [f"'{e.strip()}'" for e in args.errors.split(',')]
+            clauses.append(f"field_name IN ({', '.join(errors)})")
+
+        if args.debug:
+            print(f"clauses: {clauses}")
+
+        if len(columns) > 0:
+            columns = ',' + "\n    ,".join(columns)
+        else:
+            columns = ''
+        clauses = "\n    AND ".join(clauses)
+
+        query = f"""
+WITH error_rows AS (
+    SELECT
+        *
+        ,ROW_NUMBER() OVER (PARTITION BY field_name ORDER BY {args.id}) AS row_num
+        ,COUNT(*) OVER (PARTITION BY field_name) AS total_errors
+    FROM {args.table}_migration_check
+)
+SELECT
+    field_name
+    ,total_errors
+    {columns}
+    ,snow_value
+    ,redshift_value
+FROM
+    error_rows
+WHERE
+    {clauses}
+ORDER BY total_errors DESC, field_name ASC
+"""
+        if args.limit is not None:
+            query = query + f"\nLIMIT {args.limit}"
+
+        if args.debug or args.pretend:
+            print(f"query: \033[36m{query}\033[0m")
+
+        if args.pretend:
+            sys.exit(0)
+
+        if args.csv:
+            results = dbo.query(query, return_type='dataframe')
+            print(results.to_csv())
+        else:
+            headers = ('field_name', 'total_errors', args.id, 'snow_value', 'redshift_value')
+            results = dbo.query(query)
+            format = build_format(results, headers)
+            print((format % ('','','','','')).replace(' ', '-').replace('|', '+'))
+            print(format % headers)
+            print((format % ('','','','','')).replace(' ', '-').replace('|', '+'))
+            for row in results:
+                print(format % row)
+            print((format % ('','','','','')).replace(' ', '-').replace('|', '+'))
+
+    finally:
+        dbo.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description='CLI query executor for snowflake')
+    parser.add_argument('--warehouse', help='Warehouse (default: snowflake)', required=False, default='snowflake')
+    parser.add_argument('--table', help='Table to check', required=True)
+    parser.add_argument('--csv', help='Show results as CSV', action='store_true', required=False)
+    parser.add_argument('--rows', help='Number of rows per error to fetch', default='3')
+    parser.add_argument('--limit', help='Number of rows total to return', required=False)
+    parser.add_argument('--id', help='Name of ID column (default: lease_number)', default='lease_number', required=False)
+    parser.add_argument('--ids', help='ID column values (to select specific error rows)', required=False)
+    parser.add_argument('--errors', help='CSV of field_names of errors to include', required=False)
+    parser.add_argument('-d', '--debug', help='Print extra debugging information', action='store_true', required=False)
+    parser.add_argument('-p', '--pretend', help='Build and display query but do not execute it', action='store_true', required=False)
+
+    args, remaining_args = parser.parse_known_args()
+
+    main(args)

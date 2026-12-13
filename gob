@@ -1,0 +1,11 @@
+#!/bin/bash
+# gob - (go b)ranch - use selecta to pick a new branch
+# CLI workaround to a GUI-fluent team who use long, semantic branch names
+echo "Go to related branch - select no match to abort (e.g. type 'asdf<ENTER>')"
+br=$(git branch | grep "$1" | sed -e 's/^\* //' | selecta)
+if [ "$br" != "" ]; then
+    git checkout
+    git log-branch "$(pwd)"
+else
+    echo "No branch selected; branch not changed"
+fi

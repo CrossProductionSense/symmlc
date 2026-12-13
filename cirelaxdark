@@ -1,0 +1,13 @@
+#!/bin/sh
+# | color   |   hue |
+# |---------+-------|
+# | red     |     0 |
+# | yellow  | 12750 |
+# | green   | 25500 |
+# | blue    | 46920 |
+# | magenta | 56100 |
+
+
+# Office Lamp Arrangement 2026
+# 5 - Office Lightstrip
+curl -X PUT "http://$HUE_IP/api/$HUE/lights/5/state" -d '{"on":true, "bri":56,"sat":212,"hue":13123, "transitiontime":0}' 2>/dev/null > /dev/null

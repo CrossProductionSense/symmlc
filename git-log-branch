@@ -1,0 +1,142 @@
+#!/usr/bin/env ruby
+# git-log-branch [<path/to/repo>] - Record current branch of repo.
+# Log history is kept in ~/bin/db/git-settings.db
+#
+
+# TODO: Update to dbrady_cli. This is from before the dbrady_cli lib
+
+# TODO: Make a heartbeat table, just a name, last_heartbeat_at, so that when I
+# nun git-branch-history, I also get "last update was...". Maybe even make it
+# red if it's more than a few minutes, as it means the job isn't running. This
+# comment is more for the other app, but don't move it there until we're done
+# here. This comment paragraph IS the Jira epic, and it lives in whichever
+# project is the current ticket. ;)
+
+require 'colorize'
+require 'optimist'
+require 'extralite'
+require_relative "lib/dbrady_cli"
+
+SHARE_FOLDER = File.expand_path('~/bin/db')
+DATABASE_PATH = File.join(SHARE_FOLDER, 'git-settings.db')
+
+LOG_COLOR_INFO=:white
+LOG_COLOR_QUERY=:cyan
+LOG_COLOR_PRINT=:normal
+
+# File.open(File.expand_path("~/git-log-branch.log"), "w") { |fp| fp.puts Time.now.strftime("%F-%T") }
+
+class GitBranchLogger
+  include DbradyCli
+
+  def initialize(opts)
+    @opts = opts
+
+    log "opts: #{@opts.inspect}"
+  end
+
+  def opts; @opts; end
+  def debug?; opts[:debug]; end
+  def drop?; opts[:drop]; end
+  def print?; opts[:print]; end
+
+  # Log a message if --debug option is passed.
+  # Call with force: true to make it always print, debug or no.
+  def log(msg, color: LOG_COLOR_INFO, force: false)
+    return unless force || debug?
+
+    timestamp = DateTime.now.strftime("%F %T")
+    message = "%s: %s" % [timestamp, msg.send(color)]
+    puts message
+  end
+
+  # Log a message if --print option is passed.
+  def print(msg)
+    return unless print?
+
+    timestamp = DateTime.now.strftime("%F %T")
+    message = "%s: %s" % [timestamp, msg]
+
+    puts message if print?
+  end
+
+  def db
+    @db ||= Extralite::Database.new DATABASE_PATH
+  end
+
+  def load_most_recent_branch_for(path)
+    db.query("SELECT branch FROM branch_history WHERE path=? ORDER BY created_at DESC LIMIT 1;", path) do |row|
+      return row[:branch]
+    end
+  end
+
+  def log_branch(path, branch)
+    log "Recording branch '#{branch}' for path '#{path}'"
+    if branch == 'in'
+      log_error_branch(path, branch)
+      return
+    end
+
+    db.execute "INSERT INTO branch_history (path, branch) VALUES (?, ?);", path, branch
+  end
+
+  def log_error_branch(path, branch)
+    File.open(File.expand_path("~/bin/db/git-log-branch-errors.log"), "a") do |fp|
+      message = "#{Time.now.strftime('%F %T')} Branch name is messed up: path: #{path}, branch: #{branch} (current branch: #{git_current_branch})"
+      fp.puts message
+    end
+  end
+
+  def drop_table
+    log "Dropping table branch_history"
+    db.execute "DROP TABLE IF EXISTS branch_history;"
+  end
+
+  def ensure_table_exists
+    log "Creating table branch_history"
+    db.execute <<~SQL
+        CREATE TABLE IF NOT EXISTS branch_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT
+            , path VARCHAR(1024) NOT NULL
+            , branch VARCHAR(256) NOT NULL
+            , created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+    SQL
+  end
+
+  def run
+    requested_path = File.expand_path(ARGV.last || Dir.pwd)
+    begin
+      path = git_repo_for(requested_path)
+      working_tree = git_working_tree_for(requested_path)
+    rescue RuntimeError
+      print "No git repo detected in #{requested_path} or ancestors. Not logging."
+      exit 0
+    end
+
+    drop_table if drop?
+    ensure_table_exists
+
+    current_branch = `(cd #{working_tree} && git current-branch)`.strip
+    last_branch = load_most_recent_branch_for(path)
+
+    if last_branch != current_branch
+      print "last_branch was #{last_branch.inspect}, current_branch is #{current_branch}; logging this branch." if debug?
+      print "Logging branch: #{path.inspect} is on #{current_branch.inspect}"
+      log_branch(path, current_branch) if last_branch != current_branch
+    else
+      log "last_branch and current_branch are both #{current_branch}. Not logging." if debug?
+    end
+    print "current_branch: #{current_branch}"
+  end
+end
+
+opts = Optimist.options do
+  opt :debug, "Enable extra debugging", default: false
+  opt :drop, "Drop and recreate database", default: false
+  opt :print, "Output path and branch to stdout", default: false
+end
+
+puts opts.inspect if opts[:debug]
+
+GitBranchLogger.new(debug: opts[:debug], drop: opts[:drop], print: opts[:print]).run
